@@ -1,0 +1,72 @@
+<resources>
+    <string name="app_name">動態桌布</string>
+    <string name="step_fmt">第 %1$d 步，共 %2$d 步</string>
+    <string name="step1_title">揀選背景</string>
+    <string name="step2_title">揀選動畫效果</string>
+    <string name="step3_title">快完成了！</string>
+    <string name="next">下一步</string>
+    <string name="back">返回</string>
+    <string name="advanced_mode">進階模式</string>
+    <string name="simple_mode">簡易模式</string>
+    <string name="choose_photo">使用自己的相片</string>
+    <string name="photo_saved">已儲存相片</string>
+    <string name="recommended">✨ 套用推薦動畫</string>
+    <string name="elements_title">動畫元素</string>
+    <string name="amount_title">數量</string>
+    <string name="speed_title">速度</string>
+    <string name="hue_title">背景色調</string>
+    <string name="set_wallpaper">設為桌布</string>
+    <string name="set_hint">按上面的按鈕，然後在下一個畫面按「設定桌布」。你可以選擇主畫面、鎖定畫面或兩者。</string>
+    <string name="power_title">省電模式</string>
+    <string name="power_hint">減少動畫元素及放慢速度，節省電量。「自動」會在電量低時自動開啟。</string>
+    <string name="battery_title">電量低於或等於以下數值時自動省電</string>
+    <string name="schedule_title">自動轉換背景</string>
+    <string name="fav_only">只轉換我的最愛（在背景上按 ♡ 加入）</string>
+    <string name="auto_match">自動配對背景適合的動畫</string>
+    <string name="separate_title">主畫面與鎖定畫面分開設定</string>
+    <string name="home">主畫面</string>
+    <string name="lock">鎖定畫面</string>
+    <string name="theme_title">程式顏色</string>
+    <string name="preview">預覽</string>
+    <string name="backgrounds_title">背景（▶ 代表背景會郁動）</string>
+    <string name="on">開</string>
+    <string name="off">關</string>
+    <string-array name="styles">
+        <item>浪漫愛心</item>
+        <item>夢幻光點</item>
+        <item>自然風景</item>
+        <item>四季</item>
+        <item>水彩</item>
+        <item>抽象</item>
+        <item>星空</item>
+        <item>海洋</item>
+        <item>花卉</item>
+        <item>田園手繪</item>
+    </string-array>
+    <string-array name="elements">
+        <item>💗 愛心</item>
+        <item>🔵 氣泡</item>
+        <item>🌫️ 薄霧</item>
+        <item>✨ 閃粉</item>
+        <item>🎆 煙花</item>
+        <item>❄️ 飄雪</item>
+        <item>🌸 花瓣</item>
+        <item>🌟 螢火蟲</item>
+    </string-array>
+    <string-array name="amounts">
+        <item>少</item>
+        <item>中</item>
+        <item>多</item>
+    </string-array>
+    <string-array name="power_modes">
+        <item>關</item>
+        <item>開</item>
+        <item>自動</item>
+    </string-array>
+    <string-array name="schedules">
+        <item>關閉</item>
+        <item>每小時</item>
+        <item>每 6 小時</item>
+        <item>每日</item>
+    </string-array>
+</resources>

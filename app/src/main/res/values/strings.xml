@@ -1,0 +1,72 @@
+<resources>
+    <string name="app_name">Live Wallpaper</string>
+    <string name="step_fmt">Step %1$d of %2$d</string>
+    <string name="step1_title">Pick a background</string>
+    <string name="step2_title">Pick an animation</string>
+    <string name="step3_title">Almost done!</string>
+    <string name="next">Next</string>
+    <string name="back">Back</string>
+    <string name="advanced_mode">Advanced mode</string>
+    <string name="simple_mode">Simple mode</string>
+    <string name="choose_photo">Use my own photo</string>
+    <string name="photo_saved">Photo saved</string>
+    <string name="recommended">✨ Use recommended animation</string>
+    <string name="elements_title">Animation elements</string>
+    <string name="amount_title">Amount</string>
+    <string name="speed_title">Speed</string>
+    <string name="hue_title">Background colour tone</string>
+    <string name="set_wallpaper">Set as wallpaper</string>
+    <string name="set_hint">Tap the button above, then tap “Set wallpaper” on the next screen. You can choose Home screen, Lock screen or both.</string>
+    <string name="power_title">Power saving</string>
+    <string name="power_hint">Fewer elements and slower animation to save battery. “Auto” turns it on when the battery is low.</string>
+    <string name="battery_title">Auto power saving when battery is at or below</string>
+    <string name="schedule_title">Change background automatically</string>
+    <string name="fav_only">Only rotate my favourites (tap ♡ on a background)</string>
+    <string name="auto_match">Match animation to background automatically</string>
+    <string name="separate_title">Different settings for Home and Lock screen</string>
+    <string name="home">Home screen</string>
+    <string name="lock">Lock screen</string>
+    <string name="theme_title">App colour</string>
+    <string name="preview">Preview</string>
+    <string name="backgrounds_title">Backgrounds (▶ = moving background)</string>
+    <string name="on">ON</string>
+    <string name="off">OFF</string>
+    <string-array name="styles">
+        <item>Romantic hearts</item>
+        <item>Dreamy bokeh</item>
+        <item>Nature</item>
+        <item>Four seasons</item>
+        <item>Watercolour</item>
+        <item>Abstract</item>
+        <item>Starry night</item>
+        <item>Ocean</item>
+        <item>Flowers</item>
+        <item>Storybook countryside</item>
+    </string-array>
+    <string-array name="elements">
+        <item>💗 Hearts</item>
+        <item>🔵 Bubbles</item>
+        <item>🌫️ Fog</item>
+        <item>✨ Sparkles</item>
+        <item>🎆 Fireworks</item>
+        <item>❄️ Snow</item>
+        <item>🌸 Petals</item>
+        <item>🌟 Fireflies</item>
+    </string-array>
+    <string-array name="amounts">
+        <item>Few</item>
+        <item>Normal</item>
+        <item>Many</item>
+    </string-array>
+    <string-array name="power_modes">
+        <item>Off</item>
+        <item>On</item>
+        <item>Auto</item>
+    </string-array>
+    <string-array name="schedules">
+        <item>Off</item>
+        <item>Every hour</item>
+        <item>Every 6 hours</item>
+        <item>Every day</item>
+    </string-array>
+</resources>
