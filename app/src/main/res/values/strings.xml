@@ -52,7 +52,9 @@
         <item>❄️ Snow</item>
         <item>🌸 Petals</item>
         <item>🌟 Fireflies</item>
-    </string-array>
+            <item>☄️ Meteors</item>
+        <item>🦋 Butterflies</item>
+</string-array>
     <string-array name="amounts">
         <item>Few</item>
         <item>Normal</item>
@@ -69,4 +71,8 @@
         <item>Every 6 hours</item>
         <item>Every day</item>
     </string-array>
+    <string name="element_settings_fmt">%1$s settings</string>
+    <string name="color_title">Colour</string>
+    <string name="opacity_title">Opacity</string>
+    <string name="color_default">Auto</string>
 </resources>

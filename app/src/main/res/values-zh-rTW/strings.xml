@@ -52,7 +52,9 @@
         <item>❄️ 飄雪</item>
         <item>🌸 花瓣</item>
         <item>🌟 螢火蟲</item>
-    </string-array>
+            <item>☄️ 流星</item>
+        <item>🦋 蝴蝶</item>
+</string-array>
     <string-array name="amounts">
         <item>少</item>
         <item>中</item>
@@ -69,4 +71,8 @@
         <item>每 6 小時</item>
         <item>每日</item>
     </string-array>
+    <string name="element_settings_fmt">%1$s 設定</string>
+    <string name="color_title">顏色</string>
+    <string name="opacity_title">透明度</string>
+    <string name="color_default">自動</string>
 </resources>

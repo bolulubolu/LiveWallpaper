@@ -3,12 +3,19 @@ package com.example.livewallpaper
 import android.content.Context
 import android.content.SharedPreferences
 
+/** Per-element settings. color 0 = element's own default colours; alpha is a percentage. */
+data class ElementCfg(
+    val amount: Int = 50,   // 0..100
+    val speed: Int = 50,    // 10..100
+    val color: Int = 0,
+    val alpha: Int = 100    // 10..100
+)
+
 data class Profile(
     val bg: Int = 0,          // 0..99, or -1 = user photo
     val hue: Int = 0,         // 0..360 colour tone shift
     val elements: Int = Elements.recommended(0),
-    val amount: Int = 50,     // 0..100
-    val speed: Int = 50       // 10..100
+    val cfg: List<ElementCfg> = List(Elements.COUNT) { ElementCfg() }
 )
 
 object Elements {
@@ -20,8 +27,16 @@ object Elements {
     const val SNOW = 5
     const val PETALS = 6
     const val FIREFLIES = 7
-    const val COUNT = 8
-    val MAX = intArrayOf(30, 40, 6, 60, 0, 120, 40, 30)
+    const val METEORS = 8
+    const val BUTTERFLIES = 9
+    const val COUNT = 10
+    val MAX = intArrayOf(30, 40, 6, 60, 0, 120, 40, 30, 0, 12)
+
+    /** 0 = automatic (the element's own colours) */
+    val COLORS = intArrayOf(
+        0, 0xFFFFFFFF.toInt(), 0xFFFF6FA5.toInt(), 0xFFFF5252.toInt(), 0xFFFF9800.toInt(),
+        0xFFFFEB3B.toInt(), 0xFF69F0AE.toInt(), 0xFF40C4FF.toInt(), 0xFFB388FF.toInt()
+    )
 
     fun bit(i: Int) = 1 shl i
     fun has(mask: Int, i: Int) = (mask and (1 shl i)) != 0
@@ -33,26 +48,29 @@ object Elements {
         return when (index / 10) {
             0 -> bit(HEARTS) or bit(SPARKLES)
             1 -> bit(BUBBLES) or bit(SPARKLES)
-            2 -> bit(FOG) or bit(FIREFLIES)
+            2 -> bit(FOG) or bit(BUTTERFLIES)
             3 -> when (v) {
-                0, 1 -> bit(PETALS) or bit(SPARKLES)
+                0, 1 -> bit(PETALS) or bit(BUTTERFLIES)
                 2, 3, 4 -> bit(BUBBLES) or bit(SPARKLES)
                 5, 6, 7 -> bit(PETALS) or bit(FOG)
                 else -> bit(SNOW) or bit(SPARKLES)
             }
             4 -> bit(BUBBLES) or bit(FOG)
             5 -> bit(SPARKLES) or bit(FIREWORKS)
-            6 -> bit(SPARKLES) or bit(FIREWORKS)
+            6 -> bit(SPARKLES) or bit(METEORS)
             7 -> bit(BUBBLES) or bit(FOG)
-            8 -> bit(PETALS) or bit(SPARKLES)
-            else -> bit(PETALS) or bit(BUBBLES)
+            8 -> bit(PETALS) or bit(BUTTERFLIES)
+            else -> bit(BUTTERFLIES) or bit(PETALS)
         }
     }
 }
 
 class Prefs(c: Context) {
-    val sp: SharedPreferences = c.applicationContext.getSharedPreferences("wp2", Context.MODE_PRIVATE)
+    val sp: SharedPreferences = (c.applicationContext ?: c).getSharedPreferences("wp2", Context.MODE_PRIVATE)
 
+    var lang: Int               // 0 = Traditional Chinese (HK, default), 1 = English
+        get() = sp.getInt("lang", 0)
+        set(v) { sp.edit().putInt("lang", v).apply() }
     var simple: Boolean
         get() = sp.getBoolean("simple", true)
         set(v) { sp.edit().putBoolean("simple", v).apply() }
@@ -84,15 +102,22 @@ class Prefs(c: Context) {
         sp.getInt("${key}_bg", 0),
         sp.getInt("${key}_hue", 0),
         sp.getInt("${key}_el", Elements.recommended(0)),
-        sp.getInt("${key}_amount", 50),
-        sp.getInt("${key}_speed", 50)
+        List(Elements.COUNT) { i ->
+            ElementCfg(
+                sp.getInt("${key}_e${i}a", 50), sp.getInt("${key}_e${i}s", 50),
+                sp.getInt("${key}_e${i}c", 0), sp.getInt("${key}_e${i}o", 100)
+            )
+        }
     )
 
     fun update(key: String, f: (Profile) -> Profile) {
         val p = f(profile(key))
-        sp.edit()
-            .putInt("${key}_bg", p.bg).putInt("${key}_hue", p.hue).putInt("${key}_el", p.elements)
-            .putInt("${key}_amount", p.amount).putInt("${key}_speed", p.speed).apply()
+        val e = sp.edit().putInt("${key}_bg", p.bg).putInt("${key}_hue", p.hue).putInt("${key}_el", p.elements)
+        p.cfg.forEachIndexed { i, c ->
+            e.putInt("${key}_e${i}a", c.amount).putInt("${key}_e${i}s", c.speed)
+                .putInt("${key}_e${i}c", c.color).putInt("${key}_e${i}o", c.alpha)
+        }
+        e.apply()
     }
 
     fun favs(): Set<String> = sp.getStringSet("fav", emptySet()) ?: emptySet()

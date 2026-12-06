@@ -17,3 +17,10 @@ Open in Android Studio (Koala or newer) -> Run.
 ## Use real images instead of generated art
 Put JPGs in `app/src/main/assets/bg/` named `bg_000.jpg` ... `bg_099.jpg` (portrait, ~1080x1920).
 Slots without a file keep the generated art. Check each image's licence (CC0 / Pexels / Pixabay / Unsplash).
+
+## v2.1
+- Default language Traditional Chinese (HK); EN / 中 button in the top bar switches language
+- New elements: meteors, butterflies
+- Advanced mode: per-element amount, speed, colour and opacity (tap an element chip to edit it)
+- Advanced mode keeps a mini live preview + "Set as wallpaper" pinned at the top
+- Auto-rotate options now in a 2x2 grid (no more cut-off buttons)

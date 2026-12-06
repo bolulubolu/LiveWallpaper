@@ -134,12 +134,44 @@ class Ui(val ctx: Context, val accent: Int) {
     }
 
     fun swatch(color: Int, selected: Boolean, onClick: () -> Unit) = TextView(ctx).apply {
+        val lum = (0.299 * Color.red(color) + 0.587 * Color.green(color) + 0.114 * Color.blue(color)) / 255.0
         text = if (selected) "✓" else ""
         textSize = 22f
-        setTextColor(Color.WHITE)
+        setTextColor(if (lum > 0.7) Color.BLACK else Color.WHITE)
         gravity = Gravity.CENTER
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color); setStroke(dp(2), line) }
         setOnClickListener { onClick() }
+    }
+
+    private fun pill(title: String, on: Boolean, onClick: () -> Unit) = TextView(ctx).apply {
+        text = title
+        textSize = 17f
+        gravity = Gravity.CENTER
+        minHeight = dp(56)
+        typeface = Typeface.DEFAULT_BOLD
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        if (on) { setTextColor(Color.WHITE); background = round(accent, 14) }
+        else { setTextColor(ink); background = round(Color.WHITE, 14, line, 2) }
+        setOnClickListener { onClick() }
+    }
+
+    /** Options laid out in rows of [perRow] so long labels never get cut off. */
+    fun choicesGrid(options: List<String>, selected: Int, perRow: Int = 2, onPick: (Int) -> Unit): LinearLayout {
+        val col = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        var i = 0
+        while (i < options.size) {
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0 until perRow) {
+                val idx = i + k
+                if (idx < options.size) {
+                    row.addView(pill(options[idx], idx == selected) { onPick(idx) },
+                        LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (k < perRow - 1) rightMargin = dp(8) })
+                } else row.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
+            }
+            col.addView(row, lp(if (i == 0) 0 else 8))
+            i += perRow
+        }
+        return col
     }
 
     fun clip(v: View, r: Int) {

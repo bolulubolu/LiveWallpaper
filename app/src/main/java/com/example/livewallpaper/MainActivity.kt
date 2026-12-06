@@ -2,6 +2,7 @@ package com.example.livewallpaper
 
 import android.app.WallpaperManager
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -30,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private var step = 0
     private var styleTab = 0
     private var editKey = "home"
+    private var editEl = 0
     private var scroll: ScrollView? = null
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -41,10 +43,20 @@ class MainActivity : ComponentActivity() {
         if (uri != null) savePhoto(uri)
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(Lang.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         styleTab = prefs.profile("home").bg.coerceAtLeast(0) / Backgrounds.PER_STYLE
+        if (savedInstanceState != null) {
+            step = savedInstanceState.getInt("step", 0)
+            styleTab = savedInstanceState.getInt("styleTab", styleTab)
+            editEl = savedInstanceState.getInt("editEl", 0)
+            editKey = savedInstanceState.getString("editKey", "home")
+        }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (prefs.simple && step > 0) go(step - 1)
@@ -54,9 +66,21 @@ class MainActivity : ComponentActivity() {
         render()
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt("step", step)
+        outState.putInt("styleTab", styleTab)
+        outState.putInt("editEl", editEl)
+        outState.putString("editKey", editKey)
+    }
+
     private fun cur() = prefs.profile(prefs.key(editKey))
     private fun upd(f: (Profile) -> Profile) = prefs.update(prefs.key(editKey), f)
     private fun go(s: Int) { step = s; scroll = null; render() }
+    private fun setCfg(i: Int, f: (ElementCfg) -> ElementCfg) {
+        upd { p -> p.copy(cfg = p.cfg.mapIndexed { j, c -> if (j == i) f(c) else c }) }
+        render()
+    }
 
     // ---------------------------------------------------------------------------------------------
     private fun render() {
@@ -69,6 +93,7 @@ class MainActivity : ComponentActivity() {
         }
         val sv = ScrollView(this).apply { addView(content) }
         root.addView(topBar())
+        if (!prefs.simple) root.addView(pinnedHeader())
         root.addView(sv, LinearLayout.LayoutParams(MATCH, 0, 1f))
         if (prefs.simple) { buildSimple(content); root.addView(footer()) } else buildAdvanced(content)
         setContentView(root)
@@ -82,10 +107,37 @@ class MainActivity : ComponentActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ui.dp(20), ui.dp(12), ui.dp(12), ui.dp(4))
         }
-        bar.addView(ui.label(getString(R.string.app_name), 22f, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        bar.addView(ui.label(getString(R.string.app_name), 20f, true), LinearLayout.LayoutParams(0, WRAP, 1f))
+        // language switch: shows the language you can switch TO
+        bar.addView(ui.button(if (prefs.lang == 1) "中文" else "EN", false, 16f, 48) {
+            prefs.lang = 1 - prefs.lang
+            recreate()
+        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { rightMargin = ui.dp(8) })
         val t = if (prefs.simple) R.string.advanced_mode else R.string.simple_mode
         bar.addView(ui.button(getString(t), false, 16f, 48) { prefs.simple = !prefs.simple; step = 0; scroll = null; render() })
         return bar
+    }
+
+    /** Advanced mode: a small live preview and the Set button stay visible while you scroll. */
+    private fun pinnedHeader(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ui.dp(20), ui.dp(4), ui.dp(20), ui.dp(8))
+            setBackgroundColor(ui.bg)
+        }
+        val pv = PreviewView(this)
+        pv.setProfile(cur(), prefs.powerMode == 1)
+        row.addView(pv, LinearLayout.LayoutParams(ui.dp(90), ui.dp(160)))
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (prefs.separate) {
+            col.addView(ui.choices(listOf(getString(R.string.home), getString(R.string.lock)), if (editKey == "home") 0 else 1) {
+                editKey = if (it == 0) "home" else "lock"; render()
+            })
+        }
+        col.addView(ui.button(getString(R.string.set_wallpaper), true, 20f, 60) { setWallpaper() }, ui.lp(if (prefs.separate) 10 else 0))
+        row.addView(col, LinearLayout.LayoutParams(0, WRAP, 1f).apply { leftMargin = ui.dp(16) })
+        return row
     }
 
     private fun footer(): View {
@@ -121,23 +173,12 @@ class MainActivity : ComponentActivity() {
 
     // ---- Advanced mode: everything on one page --------------------------------------------------
     private fun buildAdvanced(c: LinearLayout) {
-        if (prefs.separate) {
-            val tabs = ui.choices(listOf(getString(R.string.home), getString(R.string.lock)), if (editKey == "home") 0 else 1) {
-                editKey = if (it == 0) "home" else "lock"; render()
-            }
-            c.addView(tabs, ui.lp(4))
-        }
-        val pc = ui.card()
-        pc.addView(ui.label(getString(R.string.preview), 20f, true))
-        addPreview(pc, 220, 390)
-        c.addView(pc, ui.lp(12))
-
         val bc = ui.card()
         bc.addView(ui.label(getString(R.string.backgrounds_title), 20f, true))
         backgroundSection(bc, true)
         photoButton(bc)
         bc.addView(ui.slider(getString(R.string.hue_title), cur().hue, 0, 360) { v -> upd { it.copy(hue = v) }; render() }, ui.lp(16))
-        c.addView(bc, ui.lp(12))
+        c.addView(bc, ui.lp(4))
 
         val ac = ui.card()
         animationSection(ac, true)
@@ -159,10 +200,8 @@ class MainActivity : ComponentActivity() {
             sw.addView(ui.swatch(col, i == prefs.accent) { prefs.accent = i; render() },
                 LinearLayout.LayoutParams(ui.dp(48), ui.dp(48)).apply { rightMargin = ui.dp(10) })
         }
-        st.addView(sw, ui.lp(8))
+        st.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(sw) }, ui.lp(8))
         c.addView(st, ui.lp(12))
-
-        c.addView(ui.button(getString(R.string.set_wallpaper), true, 22f, 68) { setWallpaper() }, ui.lp(20))
     }
 
     // ---- Sections -------------------------------------------------------------------------------
@@ -249,29 +288,74 @@ class MainActivity : ComponentActivity() {
             upd { it.copy(elements = Elements.recommended(it.bg)) }; render()
         }, ui.lp(16))
         if (!advanced) parent.addView(ui.label(getString(R.string.elements_title), 20f, true), ui.lp(16))
+
         val names = resources.getStringArray(R.array.elements)
-        for (row in 0 until 4) {
+        for (row in 0 until Elements.COUNT / 2) {
             val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             for (k in 0 until 2) {
                 val i = row * 2 + k
                 val on = Elements.has(p.elements, i)
                 val b = ui.button((if (on) "✓ " else "") + names[i], on, 19f, 64) {
-                    upd { it.copy(elements = it.elements xor Elements.bit(i)) }; render()
+                    upd { it.copy(elements = it.elements xor Elements.bit(i)) }
+                    if (!on) editEl = i
+                    render()
                 }
                 r.addView(b, LinearLayout.LayoutParams(0, WRAP, 1f).apply { if (k == 0) rightMargin = ui.dp(10) })
             }
             parent.addView(r, ui.lp(10))
         }
-        parent.addView(ui.label(getString(R.string.amount_title), 20f, true), ui.lp(16))
+
         if (advanced) {
-            parent.addView(ui.slider(getString(R.string.amount_title), p.amount, 0, 100) { v -> upd { it.copy(amount = v) }; render() })
-            parent.addView(ui.slider(getString(R.string.speed_title), p.speed, 10, 100) { v -> upd { it.copy(speed = v) }; render() }, ui.lp(8))
+            elementPanel(parent, p, names)
         } else {
-            val sel = when { p.amount < 35 -> 0; p.amount < 70 -> 1; else -> 2 }
+            parent.addView(ui.label(getString(R.string.amount_title), 20f, true), ui.lp(16))
+            val first = (0 until Elements.COUNT).firstOrNull { Elements.has(p.elements, it) } ?: 0
+            val a = p.cfg[first].amount
+            val sel = when { a < 35 -> 0; a < 70 -> 1; else -> 2 }
             parent.addView(ui.choices(resources.getStringArray(R.array.amounts).toList(), sel) { i ->
-                upd { it.copy(amount = AMOUNTS[i]) }; render()
+                upd { q -> q.copy(cfg = q.cfg.map { it.copy(amount = AMOUNTS[i]) }) }; render()
             }, ui.lp(8))
         }
+    }
+
+    /** Amount / speed / colour / opacity for ONE chosen element at a time (keeps the page short). */
+    private fun elementPanel(parent: LinearLayout, p: Profile, names: Array<String>) {
+        val enabled = (0 until Elements.COUNT).filter { Elements.has(p.elements, it) }
+        if (enabled.isEmpty()) return
+        if (editEl !in enabled) editEl = enabled[0]
+        val ei = editEl
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        enabled.forEach { i ->
+            chips.addView(ui.chip(names[i], i == ei) { editEl = i; render() },
+                LinearLayout.LayoutParams(WRAP, ui.dp(52)).apply { rightMargin = ui.dp(8) })
+        }
+        parent.addView(HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) }, ui.lp(20))
+
+        val cf = p.cfg[ei]
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ui.dp(14), ui.dp(14), ui.dp(14), ui.dp(14))
+            background = ui.round(ui.bg, 16)
+        }
+        box.addView(ui.label(getString(R.string.element_settings_fmt, names[ei]), 18f, true))
+        box.addView(ui.slider(getString(R.string.amount_title), cf.amount, 0, 100) { v -> setCfg(ei) { it.copy(amount = v) } }, ui.lp(8))
+        box.addView(ui.slider(getString(R.string.speed_title), cf.speed, 10, 100) { v -> setCfg(ei) { it.copy(speed = v) } }, ui.lp(8))
+        box.addView(ui.label(getString(R.string.color_title), 18f, true), ui.lp(12))
+        box.addView(colorRow(cf.color) { col -> setCfg(ei) { it.copy(color = col) } }, ui.lp(8))
+        box.addView(ui.slider(getString(R.string.opacity_title), cf.alpha, 10, 100) { v -> setCfg(ei) { it.copy(alpha = v) } }, ui.lp(12))
+        parent.addView(box, ui.lp(10))
+    }
+
+    private fun colorRow(selected: Int, onPick: (Int) -> Unit): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(ui.chip(getString(R.string.color_default), selected == 0) { onPick(0) },
+            LinearLayout.LayoutParams(WRAP, ui.dp(48)).apply { rightMargin = ui.dp(10) })
+        for (i in 1 until Elements.COLORS.size) {
+            val col = Elements.COLORS[i]
+            row.addView(ui.swatch(col, col == selected) { onPick(col) },
+                LinearLayout.LayoutParams(ui.dp(44), ui.dp(44)).apply { rightMargin = ui.dp(10) })
+        }
+        return HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(row) }
     }
 
     private fun finishSection(parent: LinearLayout) {
@@ -298,11 +382,12 @@ class MainActivity : ComponentActivity() {
     private fun scheduleSection(c: LinearLayout) {
         c.addView(ui.label(getString(R.string.schedule_title), 20f, true))
         val idx = HOURS.indexOf(prefs.scheduleHours).coerceAtLeast(0)
-        c.addView(ui.choices(resources.getStringArray(R.array.schedules).toList(), idx) {
+        // 2 x 2 grid so every option is fully visible on small screens
+        c.addView(ui.choicesGrid(resources.getStringArray(R.array.schedules).toList(), idx, 2) {
             prefs.scheduleHours = HOURS[it]; prefs.resetSchedule(); render()
         }, ui.lp(12))
         if (prefs.scheduleHours > 0 && !prefs.simple) {
-            c.addView(ui.toggleRow(getString(R.string.fav_only), prefs.favOnly) { prefs.favOnly = it; render() }, ui.lp(12))
+            c.addView(ui.toggleRow(getString(R.string.fav_only), prefs.favOnly) { prefs.favOnly = it; render() }, ui.lp(14))
         }
     }
 

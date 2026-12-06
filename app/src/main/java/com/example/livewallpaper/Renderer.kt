@@ -13,6 +13,7 @@ class Renderer(private val ctx: Context) {
         var phase: Float = 0f, var color: Int = Color.WHITE, var life: Float = 1f
     )
     private class Spark(var x: Float, var y: Float, var vx: Float, var vy: Float, var life: Float, val color: Int)
+    private class Meteor(var x: Float, var y: Float, val vx: Float, val vy: Float, var life: Float)
 
     private var w = 0
     private var h = 0
@@ -25,6 +26,7 @@ class Renderer(private val ctx: Context) {
     private var lastTime = 0L
     private var animated = false
     private var nextBurst = 1f
+    private var nextMeteor = 1.5f
     private var twinkle = FloatArray(0)
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -37,15 +39,17 @@ class Renderer(private val ctx: Context) {
     }
     private val parts = Array(Elements.COUNT) { ArrayList<P>() }
     private val sparks = ArrayList<Spark>()
+    private val meteors = ArrayList<Meteor>()
 
-    private val fogPaint = glowPaint(Color.WHITE, 120)
+    private var fogPaint = glowPaint(Color.WHITE, 120)
+    private var fireflyPaint = glowPaint(0xFFFFF176.toInt(), 255)
     private val cloudPaint = glowPaint(Color.WHITE, 210)
-    private val fireflyPaint = glowPaint(0xFFFFF176.toInt(), 255)
     private var orbPaints: List<Paint> = emptyList()
 
     private val pink = intArrayOf(0xFFFF6FA5.toInt(), 0xFFFF9EC4.toInt(), 0xFFFFFFFF.toInt(), 0xFFE040FB.toInt(), 0xFFFF4081.toInt())
     private val petalColors = intArrayOf(0xFFFFC1D6.toInt(), 0xFFFFE0EA.toInt(), 0xFFFFADC8.toInt(), 0xFFFFFFFF.toInt())
     private val fireColors = intArrayOf(0xFFFF5252.toInt(), 0xFFFFD740.toInt(), 0xFF69F0AE.toInt(), 0xFF40C4FF.toInt(), 0xFFE040FB.toInt(), 0xFFFFFFFF.toInt())
+    private val butterflyColors = intArrayOf(0xFFFFB74D.toInt(), 0xFFFF80AB.toInt(), 0xFF4FC3F7.toInt(), 0xFFFFF176.toInt(), 0xFFCE93D8.toInt())
     private val gold = 0xFFFFE082.toInt()
 
     val frameDelay: Long get() = if (saver) 66L else 33L
@@ -61,6 +65,12 @@ class Renderer(private val ctx: Context) {
         return Color.HSVToColor(hsv)
     }
 
+    // per-element helpers: user colour override, opacity, speed
+    private fun cfg(i: Int) = profile.cfg[i]
+    private fun tint(i: Int, def: Int): Int { val c = profile.cfg[i].color; return if (c != 0) c else def }
+    private fun al(i: Int, a: Int): Int = (a * profile.cfg[i].alpha / 100).coerceIn(0, 255)
+    private fun stepOf(i: Int, k: Float) = profile.cfg[i].speed / 50f * k
+
     fun configure(p: Profile, width: Int, height: Int, powerSave: Boolean) {
         profile = p
         saver = powerSave
@@ -74,6 +84,8 @@ class Renderer(private val ctx: Context) {
         }
         val pal = Backgrounds.palette(max(p.bg, 0))
         orbPaints = (0..2).map { glowPaint(shiftHue(pal[2], (p.hue + it * 50).toFloat()), 130) }
+        fogPaint = glowPaint(tint(Elements.FOG, Color.WHITE), 120)
+        fireflyPaint = glowPaint(tint(Elements.FIREFLIES, 0xFFFFF176.toInt()), 255)
         animated = p.bg >= 0 && p.bg % 2 == 0 && !saver
         if (twinkle.isEmpty()) twinkle = FloatArray(90) { Random.nextFloat() }
         rebuild()
@@ -82,13 +94,16 @@ class Renderer(private val ctx: Context) {
     private fun rebuild() {
         parts.forEach { it.clear() }
         sparks.clear()
+        meteors.clear()
         nextBurst = 1f
-        val scale = profile.amount / 100f * (if (saver) 0.4f else 1f)
+        nextMeteor = 1.5f
+        val saverScale = if (saver) 0.4f else 1f
         for (i in 0 until Elements.COUNT) {
             if (!Elements.has(profile.elements, i)) continue
-            if (i == Elements.FIREWORKS) continue
+            if (i == Elements.FIREWORKS || i == Elements.METEORS) continue
             if (saver && i == Elements.FOG) continue
-            val n = if (scale <= 0f) 0 else max(1, (Elements.MAX[i] * scale).toInt())
+            val amt = profile.cfg[i].amount / 100f * saverScale
+            val n = if (amt <= 0f) 0 else max(1, (Elements.MAX[i] * amt).toInt())
             repeat(n) { parts[i].add(spawn(i, true)) }
         }
     }
@@ -140,6 +155,13 @@ class Renderer(private val ctx: Context) {
                 p.vx = (0.25f + rnd.nextFloat() * 0.5f) * u * (if (rnd.nextBoolean()) 1 else -1)
                 p.life = 0.6f + 0.4f * rnd.nextFloat()
             }
+            Elements.BUTTERFLIES -> {
+                p.size = w * (0.028f + rnd.nextFloat() * 0.02f)
+                p.vx = rnd.nextFloat() * 6.28f              // heading (radians)
+                p.vy = (1.0f + rnd.nextFloat() * 0.8f) * u  // flight speed
+                p.color = butterflyColors[rnd.nextInt(butterflyColors.size)]
+                p.y = ry
+            }
         }
         return p
     }
@@ -149,8 +171,8 @@ class Renderer(private val ctx: Context) {
         val now = System.nanoTime()
         val dt = if (lastTime == 0L) frameDelay.toFloat() else ((now - lastTime) / 1_000_000f).coerceIn(1f, 100f)
         lastTime = now
-        val step = profile.speed / 50f * (dt / 33f)
-        t += 0.03f * step
+        val k = dt / 33f
+        t += 0.03f * k
 
         val b = bg
         if (b != null) c.drawBitmap(b, 0f, 0f, null) else c.drawColor(Color.BLACK)
@@ -158,14 +180,16 @@ class Renderer(private val ctx: Context) {
 
         paint.shader = null
         paint.style = Paint.Style.FILL
-        fog(c, step)
-        fireflies(c, step)
-        bubbles(c, step)
-        snow(c, step)
-        petals(c, step)
-        hearts(c, step)
-        sparkles(c, step)
-        fireworks(c, dt, step)
+        fog(c, k)
+        fireflies(c, k)
+        bubbles(c, k)
+        snow(c, k)
+        petals(c, k)
+        butterflies(c, k)
+        hearts(c, k)
+        sparkles(c, k)
+        meteorShower(c, dt, k)
+        fireworks(c, dt, k)
     }
 
     // ---- moving background layers -------------------------------------------------------------
@@ -214,18 +238,20 @@ class Renderer(private val ctx: Context) {
     }
 
     // ---- elements -------------------------------------------------------------------------------
-    private fun fog(c: Canvas, step: Float) {
+    private fun fog(c: Canvas, k: Float) {
+        val step = stepOf(Elements.FOG, k)
         for (p in parts[Elements.FOG]) {
             p.x += p.vx * step
             if (p.vx > 0 && p.x - p.size > w) p.x = -p.size
             else if (p.vx < 0 && p.x + p.size < 0) p.x = w + p.size
-            fogPaint.alpha = (255 * p.life).toInt()
+            fogPaint.alpha = al(Elements.FOG, (255 * p.life).toInt())
             c.save(); c.translate(p.x, p.y); c.scale(p.size, p.size * 0.45f)
             c.drawCircle(0f, 0f, 1f, fogPaint); c.restore()
         }
     }
 
-    private fun fireflies(c: Canvas, step: Float) {
+    private fun fireflies(c: Canvas, k: Float) {
+        val step = stepOf(Elements.FIREFLIES, k)
         for (p in parts[Elements.FIREFLIES]) {
             p.x += cos(t * 0.7f + p.phase) * 1.4f * u * step
             p.y += sin(t * 0.5f + p.phase * 1.3f) * 1.1f * u * step
@@ -235,32 +261,35 @@ class Renderer(private val ctx: Context) {
             if (p.y > h) p.y -= h
             val a = 0.35f + 0.65f * (0.5f + 0.5f * sin(t * 2f + p.phase))
             c.save(); c.translate(p.x, p.y); c.scale(p.size * 2.5f, p.size * 2.5f)
-            fireflyPaint.alpha = (255 * a).toInt()
+            fireflyPaint.alpha = al(Elements.FIREFLIES, (255 * a).toInt())
             c.drawCircle(0f, 0f, 1f, fireflyPaint); c.restore()
-            paint.color = 0xFFFFFFE0.toInt()
-            paint.alpha = (255 * a).toInt()
+            paint.color = tint(Elements.FIREFLIES, 0xFFFFFFE0.toInt())
+            paint.alpha = al(Elements.FIREFLIES, (255 * a).toInt())
             c.drawCircle(p.x, p.y, p.size * 0.3f, paint)
         }
     }
 
-    private fun bubbles(c: Canvas, step: Float) {
+    private fun bubbles(c: Canvas, k: Float) {
+        val step = stepOf(Elements.BUBBLES, k)
+        val col = tint(Elements.BUBBLES, Color.WHITE)
         for (p in parts[Elements.BUBBLES]) {
             p.y += p.vy * step
             if (p.y < -p.size) { p.y = h + p.size; p.x = Random.nextFloat() * w }
             val x = p.x + sin(t + p.phase) * p.size * 0.6f
-            paint.style = Paint.Style.FILL; paint.color = Color.WHITE; paint.alpha = 32
+            paint.style = Paint.Style.FILL; paint.color = col; paint.alpha = al(Elements.BUBBLES, 32)
             c.drawCircle(x, p.y, p.size, paint)
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = max(1.5f * u, p.size * 0.05f); paint.alpha = 140
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = max(1.5f * u, p.size * 0.05f); paint.alpha = al(Elements.BUBBLES, 140)
             c.drawCircle(x, p.y, p.size, paint)
-            paint.style = Paint.Style.FILL; paint.alpha = 170
+            paint.style = Paint.Style.FILL; paint.color = Color.WHITE; paint.alpha = al(Elements.BUBBLES, 170)
             c.drawCircle(x - p.size * 0.35f, p.y - p.size * 0.35f, p.size * 0.14f, paint)
         }
         paint.style = Paint.Style.FILL
     }
 
-    private fun snow(c: Canvas, step: Float) {
-        paint.color = Color.WHITE
-        paint.alpha = 225
+    private fun snow(c: Canvas, k: Float) {
+        val step = stepOf(Elements.SNOW, k)
+        paint.color = tint(Elements.SNOW, Color.WHITE)
+        paint.alpha = al(Elements.SNOW, 225)
         for (p in parts[Elements.SNOW]) {
             p.y += p.vy * step
             if (p.y - p.size > h) { p.y = -p.size; p.x = Random.nextFloat() * w }
@@ -268,12 +297,13 @@ class Renderer(private val ctx: Context) {
         }
     }
 
-    private fun petals(c: Canvas, step: Float) {
+    private fun petals(c: Canvas, k: Float) {
+        val step = stepOf(Elements.PETALS, k)
         for (p in parts[Elements.PETALS]) {
             p.y += p.vy * step
             if (p.y - p.size > h) { p.y = -p.size; p.x = Random.nextFloat() * w }
-            paint.color = p.color
-            paint.alpha = 230
+            paint.color = tint(Elements.PETALS, p.color)
+            paint.alpha = al(Elements.PETALS, 230)
             c.save()
             c.translate(p.x + sin(t * 0.8f + p.phase) * 40f * u, p.y)
             c.rotate(t * 40f + p.phase * 57f)
@@ -283,22 +313,56 @@ class Renderer(private val ctx: Context) {
         }
     }
 
-    private fun hearts(c: Canvas, step: Float) {
+    private fun butterflies(c: Canvas, k: Float) {
+        val step = stepOf(Elements.BUTTERFLIES, k)
+        for (p in parts[Elements.BUTTERFLIES]) {
+            p.vx += sin(t * 0.9f + p.phase * 3f) * 0.07f * step
+            p.x += cos(p.vx) * p.vy * step
+            p.y += sin(p.vx) * p.vy * step
+            if (p.x < -p.size) p.x = w + p.size
+            else if (p.x > w + p.size) p.x = -p.size
+            if (p.y < -p.size) p.y = h + p.size
+            else if (p.y > h + p.size) p.y = -p.size
+            val flap = max(0.15f, abs(sin(t * 9f + p.phase * 5f)))
+            val s = p.size
+            val col = tint(Elements.BUTTERFLIES, p.color)
+            c.save()
+            c.translate(p.x, p.y)
+            c.rotate(p.vx * 57.2958f + 90f)
+            for (side in intArrayOf(-1, 1)) {
+                c.save()
+                c.scale(side * flap, 1f)
+                paint.color = col; paint.alpha = al(Elements.BUTTERFLIES, 235)
+                rect.set(0f, -0.95f * s, s, 0.05f * s); c.drawOval(rect, paint)
+                rect.set(0f, -0.05f * s, 0.7f * s, 0.85f * s); c.drawOval(rect, paint)
+                paint.color = Color.WHITE; paint.alpha = al(Elements.BUTTERFLIES, 120)
+                c.drawCircle(0.55f * s, -0.5f * s, 0.14f * s, paint)
+                c.restore()
+            }
+            paint.color = 0xFF4A3B47.toInt(); paint.alpha = al(Elements.BUTTERFLIES, 240)
+            rect.set(-0.07f * s, -0.55f * s, 0.07f * s, 0.65f * s); c.drawOval(rect, paint)
+            c.restore()
+        }
+    }
+
+    private fun hearts(c: Canvas, k: Float) {
+        val step = stepOf(Elements.HEARTS, k)
         for (p in parts[Elements.HEARTS]) {
             p.y += p.vy * step
             if (p.y < -p.size) { p.y = h + p.size; p.x = Random.nextFloat() * w }
             val x = p.x + sin(t * 1.5f + p.phase) * p.size * 0.5f
             c.save(); c.translate(x, p.y); c.rotate(sin(t + p.phase) * 15f); c.scale(p.size, p.size)
-            paint.color = p.color; paint.alpha = (255 * p.life).toInt()
+            paint.color = tint(Elements.HEARTS, p.color); paint.alpha = al(Elements.HEARTS, (255 * p.life).toInt())
             c.drawPath(heart, paint)
-            paint.color = Color.WHITE; paint.alpha = (110 * p.life).toInt()
+            paint.color = Color.WHITE; paint.alpha = al(Elements.HEARTS, (110 * p.life).toInt())
             rect.set(-0.34f, -0.34f, -0.1f, -0.2f)
             c.drawOval(rect, paint)
             c.restore()
         }
     }
 
-    private fun sparkles(c: Canvas, step: Float) {
+    private fun sparkles(c: Canvas, k: Float) {
+        val step = stepOf(Elements.SPARKLES, k)
         for (p in parts[Elements.SPARKLES]) {
             p.life += p.vx * step
             if (p.life >= 1f) {
@@ -310,41 +374,82 @@ class Renderer(private val ctx: Context) {
             val a = sin(PI.toFloat() * p.life)
             val s = p.size * (0.4f + 0.6f * a)
             c.save(); c.translate(p.x, p.y); c.rotate(p.phase * 20f + p.life * 45f); c.scale(s, s)
-            paint.color = p.color; paint.alpha = (255 * a).toInt()
+            paint.color = tint(Elements.SPARKLES, p.color); paint.alpha = al(Elements.SPARKLES, (255 * a).toInt())
             c.drawPath(star, paint)
             c.restore()
         }
     }
 
-    private fun fireworks(c: Canvas, dt: Float, step: Float) {
-        if (Elements.has(profile.elements, Elements.FIREWORKS) && !saver && profile.amount > 0) {
-            nextBurst -= dt / 1000f * (profile.speed / 50f)
+    private fun meteorShower(c: Canvas, dt: Float, k: Float) {
+        val cf = cfg(Elements.METEORS)
+        val st = stepOf(Elements.METEORS, k)
+        if (Elements.has(profile.elements, Elements.METEORS) && !saver && cf.amount > 0) {
+            nextMeteor -= dt / 1000f * (cf.speed / 50f)
+            if (nextMeteor <= 0f) {
+                val spd = (22f + Random.nextFloat() * 10f) * u
+                val ang = 2.5f + Random.nextFloat() * 0.3f   // heading down-left
+                meteors.add(Meteor(w * (0.3f + 0.8f * Random.nextFloat()), h * 0.35f * Random.nextFloat(),
+                    cos(ang) * spd, sin(ang) * spd, 1f))
+                nextMeteor = (6f - 5f * cf.amount / 100f).coerceAtLeast(0.8f) + Random.nextFloat() * 2f
+            }
+        }
+        val iter = meteors.iterator()
+        while (iter.hasNext()) {
+            val m = iter.next()
+            m.x += m.vx * st
+            m.y += m.vy * st
+            m.life -= 0.02f * st
+            if (m.life <= 0f || m.x < -w * 0.3f || m.y > h) { iter.remove(); continue }
+            val a = min(1f, m.life * 3f)
+            val head = tint(Elements.METEORS, 0xFFFFFFFF.toInt())
+            val tx = m.x - m.vx * 9f
+            val ty = m.y - m.vy * 9f
+            paint.shader = LinearGradient(m.x, m.y, tx, ty,
+                (head and 0xFFFFFF) or (al(Elements.METEORS, (255 * a).toInt()) shl 24), head and 0xFFFFFF, Shader.TileMode.CLAMP)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 4f * u
+            paint.strokeCap = Paint.Cap.ROUND
+            c.drawLine(m.x, m.y, tx, ty, paint)
+            paint.shader = null
+            paint.style = Paint.Style.FILL
+            paint.strokeCap = Paint.Cap.BUTT
+            paint.color = head
+            paint.alpha = al(Elements.METEORS, (255 * a).toInt())
+            c.drawCircle(m.x, m.y, 3.5f * u, paint)
+        }
+    }
+
+    private fun fireworks(c: Canvas, dt: Float, k: Float) {
+        val cf = cfg(Elements.FIREWORKS)
+        val st = stepOf(Elements.FIREWORKS, k)
+        if (Elements.has(profile.elements, Elements.FIREWORKS) && !saver && cf.amount > 0) {
+            nextBurst -= dt / 1000f * (cf.speed / 50f)
             if (nextBurst <= 0f) {
                 val cx = w * (0.15f + 0.7f * Random.nextFloat())
                 val cy = h * (0.12f + 0.35f * Random.nextFloat())
-                val col = fireColors[Random.nextInt(fireColors.size)]
+                val col = tint(Elements.FIREWORKS, fireColors[Random.nextInt(fireColors.size)])
                 val n = 36
                 for (i in 0 until n) {
                     val ang = i * 6.283f / n + Random.nextFloat() * 0.1f
                     val spd = (4f + Random.nextFloat() * 2f) * u
                     sparks.add(Spark(cx, cy, cos(ang) * spd, sin(ang) * spd, 1f, col))
                 }
-                nextBurst = (3.5f - 3f * profile.amount / 100f).coerceAtLeast(0.6f) + Random.nextFloat() * 1.5f
+                nextBurst = (3.5f - 3f * cf.amount / 100f).coerceAtLeast(0.6f) + Random.nextFloat() * 1.5f
             }
         }
         paint.style = Paint.Style.FILL
-        val it = sparks.iterator()
-        while (it.hasNext()) {
-            val s = it.next()
-            s.x += s.vx * step
-            s.y += s.vy * step
-            s.vy += 0.08f * u * step
+        val iter = sparks.iterator()
+        while (iter.hasNext()) {
+            val s = iter.next()
+            s.x += s.vx * st
+            s.y += s.vy * st
+            s.vy += 0.08f * u * st
             s.vx *= 0.985f
             s.vy *= 0.985f
-            s.life -= 0.012f * step
-            if (s.life <= 0f) it.remove() else {
+            s.life -= 0.012f * st
+            if (s.life <= 0f) iter.remove() else {
                 paint.color = s.color
-                paint.alpha = (255 * s.life).toInt()
+                paint.alpha = al(Elements.FIREWORKS, (255 * s.life).toInt())
                 c.drawCircle(s.x, s.y, 3.5f * u * (0.5f + s.life), paint)
             }
         }
