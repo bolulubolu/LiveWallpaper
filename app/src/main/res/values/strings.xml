@@ -18,7 +18,7 @@
     <string name="set_wallpaper">Set as wallpaper</string>
     <string name="set_hint">Tap the button above, then tap “Set wallpaper” on the next screen. You can choose Home screen, Lock screen or both.</string>
     <string name="power_title">Power saving</string>
-    <string name="power_hint">Fewer elements and slower animation to save battery. “Auto” turns it on when the battery is low.</string>
+    <string name="power_hint">Lower frame rate and fewer elements to save battery. “Auto” turns it on when the battery is low or the phone’s own battery saver is on.</string>
     <string name="battery_title">Auto power saving when battery is at or below</string>
     <string name="schedule_title">Change background automatically</string>
     <string name="fav_only">Only rotate my favourites (tap ♡ on a background)</string>
@@ -75,4 +75,6 @@
     <string name="color_title">Colour</string>
     <string name="opacity_title">Opacity</string>
     <string name="color_default">Auto</string>
+    <string name="power_now_on">Now: power saving is ON (battery %1$d%%)</string>
+    <string name="power_now_off">Now: normal (battery %1$d%%)</string>
 </resources>

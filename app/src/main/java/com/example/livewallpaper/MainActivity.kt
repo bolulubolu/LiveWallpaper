@@ -127,7 +127,7 @@ class MainActivity : ComponentActivity() {
             setBackgroundColor(ui.bg)
         }
         val pv = PreviewView(this)
-        pv.setProfile(cur(), prefs.powerMode == 1)
+        pv.setProfile(cur(), Power.state(this, prefs).saver)
         row.addView(pv, LinearLayout.LayoutParams(ui.dp(90), ui.dp(160)))
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (prefs.separate) {
@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity() {
     // ---- Sections -------------------------------------------------------------------------------
     private fun addPreview(parent: LinearLayout, wDp: Int, hDp: Int) {
         val pv = PreviewView(this)
-        pv.setProfile(cur(), prefs.powerMode == 1)
+        pv.setProfile(cur(), Power.state(this, prefs).saver)
         parent.addView(pv, LinearLayout.LayoutParams(ui.dp(wDp), ui.dp(hDp)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             topMargin = ui.dp(12)
@@ -369,6 +369,8 @@ class MainActivity : ComponentActivity() {
     private fun powerSection(c: LinearLayout) {
         c.addView(ui.label(getString(R.string.power_title), 20f, true))
         c.addView(ui.label(getString(R.string.power_hint), 15f), ui.lp(4))
+        val ps = Power.state(this, prefs)
+        c.addView(ui.label(getString(if (ps.saver) R.string.power_now_on else R.string.power_now_off, ps.pct), 16f, true, ui.accent), ui.lp(8))
         c.addView(ui.choices(resources.getStringArray(R.array.power_modes).toList(), prefs.powerMode) {
             prefs.powerMode = it; render()
         }, ui.lp(12))

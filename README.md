@@ -24,3 +24,10 @@ Slots without a file keep the generated art. Check each image's licence (CC0 / P
 - Advanced mode: per-element amount, speed, colour and opacity (tap an element chip to edit it)
 - Advanced mode keeps a mini live preview + "Set as wallpaper" pinned at the top
 - Auto-rotate options now in a 2x2 grid (no more cut-off buttons)
+
+## v2.2
+- Power saving no longer switches effects off: it only lowers the frame rate and halves the element count
+  (the Power card shows "now: power saving ON/normal"). Preview now follows the same rule as the wallpaper.
+- Moving backgrounds (even numbers, left column, marked ▶) are much more visible; fireworks and meteors are bigger and brighter.
+- Nature backgrounds #9 and #10 are now Sunset (日落) and Afterglow (晚霞).
+- Optional open-source sprites for petals / leaves / snow / trees: see app/src/main/assets/sprites/README.txt and CREDITS.md

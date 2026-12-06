@@ -26,10 +26,10 @@ class Renderer(private val ctx: Context) {
     private var lastTime = 0L
     private var animated = false
     private var nextBurst = 1f
-    private var nextMeteor = 1.5f
+    private var nextMeteor = 0.8f
     private var twinkle = FloatArray(0)
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
     private val path = Path()
     private val rect = RectF()
     private val heart = Backgrounds.heartPath()
@@ -43,8 +43,15 @@ class Renderer(private val ctx: Context) {
 
     private var fogPaint = glowPaint(Color.WHITE, 120)
     private var fireflyPaint = glowPaint(0xFFFFF176.toInt(), 255)
-    private val cloudPaint = glowPaint(Color.WHITE, 210)
+    private var meteorGlow = glowPaint(Color.WHITE, 200)
+    private val cloudPaint = glowPaint(Color.WHITE, 235)
+    private val cloudShadow = glowPaint(0xFF78909C.toInt(), 80)
     private var orbPaints: List<Paint> = emptyList()
+
+    private var petalSprites: List<Bitmap> = emptyList()
+    private var snowSprites: List<Bitmap> = emptyList()
+    private var petalFilter: ColorFilter? = null
+    private var snowFilter: ColorFilter? = null
 
     private val pink = intArrayOf(0xFFFF6FA5.toInt(), 0xFFFF9EC4.toInt(), 0xFFFFFFFF.toInt(), 0xFFE040FB.toInt(), 0xFFFF4081.toInt())
     private val petalColors = intArrayOf(0xFFFFC1D6.toInt(), 0xFFFFE0EA.toInt(), 0xFFFFADC8.toInt(), 0xFFFFFFFF.toInt())
@@ -52,16 +59,20 @@ class Renderer(private val ctx: Context) {
     private val butterflyColors = intArrayOf(0xFFFFB74D.toInt(), 0xFFFF80AB.toInt(), 0xFF4FC3F7.toInt(), 0xFFFFF176.toInt(), 0xFFCE93D8.toInt())
     private val gold = 0xFFFFE082.toInt()
 
-    val frameDelay: Long get() = if (saver) 66L else 33L
+    /** Power saving = lower frame rate + fewer elements. Nothing is switched off any more. */
+    val frameDelay: Long get() = if (saver) 80L else 33L
 
     private fun glowPaint(col: Int, alpha: Int): Paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         shader = RadialGradient(0f, 0f, 1f, (col and 0xFFFFFF) or (alpha shl 24), col and 0xFFFFFF, Shader.TileMode.CLAMP)
     }
 
-    private fun shiftHue(color: Int, deg: Float): Int {
+    /** Saturated, bright version of [color] rotated by [deg] degrees of hue (so moving glows are clearly visible). */
+    private fun vivid(color: Int, deg: Float): Int {
         val hsv = FloatArray(3)
         Color.colorToHSV(color, hsv)
         hsv[0] = (hsv[0] + deg + 720f) % 360f
+        hsv[1] = max(hsv[1], 0.55f)
+        hsv[2] = 1f
         return Color.HSVToColor(hsv)
     }
 
@@ -70,6 +81,10 @@ class Renderer(private val ctx: Context) {
     private fun tint(i: Int, def: Int): Int { val c = profile.cfg[i].color; return if (c != 0) c else def }
     private fun al(i: Int, a: Int): Int = (a * profile.cfg[i].alpha / 100).coerceIn(0, 255)
     private fun stepOf(i: Int, k: Float) = profile.cfg[i].speed / 50f * k
+    private fun filterFor(i: Int): ColorFilter? {
+        val c = profile.cfg[i].color
+        return if (c != 0) PorterDuffColorFilter(c, PorterDuff.Mode.SRC_IN) else null
+    }
 
     fun configure(p: Profile, width: Int, height: Int, powerSave: Boolean) {
         profile = p
@@ -83,10 +98,15 @@ class Renderer(private val ctx: Context) {
             bgKey = key
         }
         val pal = Backgrounds.palette(max(p.bg, 0))
-        orbPaints = (0..2).map { glowPaint(shiftHue(pal[2], (p.hue + it * 50).toFloat()), 130) }
+        orbPaints = (0..2).map { glowPaint(vivid(pal[0], (p.hue + it * 40).toFloat()), 170) }
         fogPaint = glowPaint(tint(Elements.FOG, Color.WHITE), 120)
         fireflyPaint = glowPaint(tint(Elements.FIREFLIES, 0xFFFFF176.toInt()), 255)
-        animated = p.bg >= 0 && p.bg % 2 == 0 && !saver
+        meteorGlow = glowPaint(tint(Elements.METEORS, Color.WHITE), 200)
+        petalSprites = Sprites.get(ctx, "petal")
+        snowSprites = Sprites.get(ctx, "snowflake")
+        petalFilter = filterFor(Elements.PETALS)
+        snowFilter = filterFor(Elements.SNOW)
+        animated = p.bg >= 0 && p.bg % 2 == 0      // even-numbered backgrounds move
         if (twinkle.isEmpty()) twinkle = FloatArray(90) { Random.nextFloat() }
         rebuild()
     }
@@ -96,12 +116,11 @@ class Renderer(private val ctx: Context) {
         sparks.clear()
         meteors.clear()
         nextBurst = 1f
-        nextMeteor = 1.5f
-        val saverScale = if (saver) 0.4f else 1f
+        nextMeteor = 0.8f
+        val saverScale = if (saver) 0.5f else 1f
         for (i in 0 until Elements.COUNT) {
             if (!Elements.has(profile.elements, i)) continue
             if (i == Elements.FIREWORKS || i == Elements.METEORS) continue
-            if (saver && i == Elements.FOG) continue
             val amt = profile.cfg[i].amount / 100f * saverScale
             val n = if (amt <= 0f) 0 else max(1, (Elements.MAX[i] * amt).toInt())
             repeat(n) { parts[i].add(spawn(i, true)) }
@@ -169,7 +188,7 @@ class Renderer(private val ctx: Context) {
     fun draw(c: Canvas) {
         if (w <= 0) return
         val now = System.nanoTime()
-        val dt = if (lastTime == 0L) frameDelay.toFloat() else ((now - lastTime) / 1_000_000f).coerceIn(1f, 100f)
+        val dt = if (lastTime == 0L) frameDelay.toFloat() else ((now - lastTime) / 1_000_000f).coerceIn(1f, 150f)
         lastTime = now
         val k = dt / 33f
         t += 0.03f * k
@@ -179,6 +198,7 @@ class Renderer(private val ctx: Context) {
         if (animated) drawDynamic(c)
 
         paint.shader = null
+        paint.colorFilter = null
         paint.style = Paint.Style.FILL
         fog(c, k)
         fireflies(c, k)
@@ -192,45 +212,60 @@ class Renderer(private val ctx: Context) {
         fireworks(c, dt, k)
     }
 
-    // ---- moving background layers -------------------------------------------------------------
+    private fun drawSprite(c: Canvas, b: Bitmap, x: Float, y: Float, size: Float, rot: Float, alpha: Int, filter: ColorFilter?) {
+        c.save()
+        c.translate(x, y)
+        c.rotate(rot)
+        val s = size / max(b.width, b.height)
+        c.scale(s, s)
+        paint.alpha = alpha
+        paint.colorFilter = filter
+        c.drawBitmap(b, -b.width / 2f, -b.height / 2f, paint)
+        paint.colorFilter = null
+        c.restore()
+    }
+
+    // ---- moving background layers (clearly visible) ---------------------------------------------
     private fun drawDynamic(c: Canvas) {
         when (max(profile.bg, 0) / 10) {
-            0, 1, 4, 5 -> for (i in 0..2) {
-                val x = w * (0.5f + 0.4f * sin(t * 0.5f + i * 2.1f))
-                val y = h * (0.5f + 0.4f * cos(t * 0.37f + i * 1.7f))
-                c.save(); c.translate(x, y); c.scale(w * 0.7f, w * 0.7f)
+            0, 1, 4, 5 -> for (i in 0..2) {          // big colour glows drifting across the screen
+                val x = w * (0.5f + 0.42f * sin(t * 0.9f + i * 2.1f))
+                val y = h * (0.5f + 0.42f * cos(t * 0.65f + i * 1.7f))
+                c.save(); c.translate(x, y); c.scale(w * 0.6f, w * 0.6f)
                 c.drawCircle(0f, 0f, 1f, orbPaints[i]); c.restore()
             }
-            2, 3, 8, 9 -> for (i in 0..3) {
+            2, 3, 8, 9 -> for (i in 0..3) {          // clouds drifting sideways
                 val span = w * 1.8f
-                val x = ((t * 40f * u * (0.6f + i * 0.25f) + i * w * 0.45f) % span) - w * 0.4f
-                val y = h * (0.1f + 0.13f * i)
+                val x = ((t * 120f * u * (0.6f + i * 0.25f) + i * w * 0.45f) % span) - w * 0.4f
+                val y = h * (0.1f + 0.13f * i) + sin(t * 0.8f + i) * h * 0.01f
+                c.save(); c.translate(x, y + w * 0.015f); c.scale(w * 0.4f, w * 0.14f)
+                c.drawCircle(0f, 0f, 1f, cloudShadow); c.restore()
                 c.save(); c.translate(x, y); c.scale(w * 0.4f, w * 0.14f)
                 c.drawCircle(0f, 0f, 1f, cloudPaint); c.restore()
             }
-            6 -> {
+            6 -> {                                   // twinkling stars
                 paint.color = Color.WHITE
                 var i = 0
                 while (i + 2 < twinkle.size) {
-                    val a = 0.5f + 0.5f * sin(t * 2.2f + twinkle[i + 2] * 6.28f)
-                    paint.alpha = (60 + 195 * a).toInt()
-                    c.drawCircle(twinkle[i] * w, twinkle[i + 1] * h * 0.85f, (1.5f + 2.5f * a) * u, paint)
+                    val a = 0.5f + 0.5f * sin(t * 2.6f + twinkle[i + 2] * 6.28f)
+                    paint.alpha = (50 + 205 * a).toInt()
+                    c.drawCircle(twinkle[i] * w, twinkle[i + 1] * h * 0.85f, (2f + 3f * a) * u, paint)
                     i += 3
                 }
             }
-            7 -> for (l in 0 until 2) {
+            7 -> for (l in 0 until 2) {              // rolling waves
                 path.reset()
                 path.moveTo(0f, h.toFloat())
                 val base = h * (0.62f + 0.12f * l)
                 var x = 0f
                 while (x <= w + 12f) {
-                    path.lineTo(x, base + sin(x / w * 6.283f * (1.6f + l * 0.5f) + t * (1.2f + l * 0.6f)) * h * 0.012f)
+                    path.lineTo(x, base + sin(x / w * 6.283f * (1.6f + l * 0.5f) + t * (2.2f + l * 0.8f)) * h * 0.02f)
                     x += 12f
                 }
                 path.lineTo(w.toFloat(), h.toFloat())
                 path.close()
                 paint.color = Color.WHITE
-                paint.alpha = 38
+                paint.alpha = 60
                 c.drawPath(path, paint)
             }
         }
@@ -288,12 +323,20 @@ class Renderer(private val ctx: Context) {
 
     private fun snow(c: Canvas, k: Float) {
         val step = stepOf(Elements.SNOW, k)
+        paint.style = Paint.Style.FILL
         paint.color = tint(Elements.SNOW, Color.WHITE)
-        paint.alpha = al(Elements.SNOW, 225)
         for (p in parts[Elements.SNOW]) {
             p.y += p.vy * step
             if (p.y - p.size > h) { p.y = -p.size; p.x = Random.nextFloat() * w }
-            c.drawCircle(p.x + sin(t + p.phase) * 18f * u, p.y, p.size, paint)
+            val x = p.x + sin(t + p.phase) * 18f * u
+            if (snowSprites.isNotEmpty()) {
+                val b = snowSprites[(p.phase * 10f).toInt() % snowSprites.size]
+                drawSprite(c, b, x, p.y, p.size * 4.5f, t * 20f + p.phase * 57f, al(Elements.SNOW, 235), snowFilter)
+            } else {
+                paint.color = tint(Elements.SNOW, Color.WHITE)
+                paint.alpha = al(Elements.SNOW, 225)
+                c.drawCircle(x, p.y, p.size, paint)
+            }
         }
     }
 
@@ -302,14 +345,20 @@ class Renderer(private val ctx: Context) {
         for (p in parts[Elements.PETALS]) {
             p.y += p.vy * step
             if (p.y - p.size > h) { p.y = -p.size; p.x = Random.nextFloat() * w }
-            paint.color = tint(Elements.PETALS, p.color)
-            paint.alpha = al(Elements.PETALS, 230)
-            c.save()
-            c.translate(p.x + sin(t * 0.8f + p.phase) * 40f * u, p.y)
-            c.rotate(t * 40f + p.phase * 57f)
-            rect.set(-p.size, -p.size * 0.55f, p.size, p.size * 0.55f)
-            c.drawOval(rect, paint)
-            c.restore()
+            val x = p.x + sin(t * 0.8f + p.phase) * 40f * u
+            if (petalSprites.isNotEmpty()) {
+                val b = petalSprites[(p.phase * 10f).toInt() % petalSprites.size]
+                drawSprite(c, b, x, p.y, p.size * 2.8f, t * 40f + p.phase * 57f, al(Elements.PETALS, 235), petalFilter)
+            } else {
+                paint.color = tint(Elements.PETALS, p.color)
+                paint.alpha = al(Elements.PETALS, 230)
+                c.save()
+                c.translate(x, p.y)
+                c.rotate(t * 40f + p.phase * 57f)
+                rect.set(-p.size, -p.size * 0.55f, p.size, p.size * 0.55f)
+                c.drawOval(rect, paint)
+                c.restore()
+            }
         }
     }
 
@@ -383,14 +432,14 @@ class Renderer(private val ctx: Context) {
     private fun meteorShower(c: Canvas, dt: Float, k: Float) {
         val cf = cfg(Elements.METEORS)
         val st = stepOf(Elements.METEORS, k)
-        if (Elements.has(profile.elements, Elements.METEORS) && !saver && cf.amount > 0) {
-            nextMeteor -= dt / 1000f * (cf.speed / 50f)
+        if (Elements.has(profile.elements, Elements.METEORS) && cf.amount > 0) {
+            nextMeteor -= dt / 1000f * (cf.speed / 50f) * (if (saver) 0.5f else 1f)
             if (nextMeteor <= 0f) {
                 val spd = (22f + Random.nextFloat() * 10f) * u
                 val ang = 2.5f + Random.nextFloat() * 0.3f   // heading down-left
                 meteors.add(Meteor(w * (0.3f + 0.8f * Random.nextFloat()), h * 0.35f * Random.nextFloat(),
                     cos(ang) * spd, sin(ang) * spd, 1f))
-                nextMeteor = (6f - 5f * cf.amount / 100f).coerceAtLeast(0.8f) + Random.nextFloat() * 2f
+                nextMeteor = (5f - 4f * cf.amount / 100f).coerceAtLeast(0.8f) + Random.nextFloat() * 2f
             }
         }
         val iter = meteors.iterator()
@@ -402,42 +451,44 @@ class Renderer(private val ctx: Context) {
             if (m.life <= 0f || m.x < -w * 0.3f || m.y > h) { iter.remove(); continue }
             val a = min(1f, m.life * 3f)
             val head = tint(Elements.METEORS, 0xFFFFFFFF.toInt())
-            val tx = m.x - m.vx * 9f
-            val ty = m.y - m.vy * 9f
+            val tx = m.x - m.vx * 12f
+            val ty = m.y - m.vy * 12f
             paint.shader = LinearGradient(m.x, m.y, tx, ty,
                 (head and 0xFFFFFF) or (al(Elements.METEORS, (255 * a).toInt()) shl 24), head and 0xFFFFFF, Shader.TileMode.CLAMP)
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 4f * u
+            paint.strokeWidth = 6f * u
             paint.strokeCap = Paint.Cap.ROUND
             c.drawLine(m.x, m.y, tx, ty, paint)
             paint.shader = null
             paint.style = Paint.Style.FILL
             paint.strokeCap = Paint.Cap.BUTT
+            meteorGlow.alpha = al(Elements.METEORS, (255 * a).toInt())
+            c.save(); c.translate(m.x, m.y); c.scale(22f * u, 22f * u)
+            c.drawCircle(0f, 0f, 1f, meteorGlow); c.restore()
             paint.color = head
             paint.alpha = al(Elements.METEORS, (255 * a).toInt())
-            c.drawCircle(m.x, m.y, 3.5f * u, paint)
+            c.drawCircle(m.x, m.y, 5f * u, paint)
         }
     }
 
     private fun fireworks(c: Canvas, dt: Float, k: Float) {
         val cf = cfg(Elements.FIREWORKS)
         val st = stepOf(Elements.FIREWORKS, k)
-        if (Elements.has(profile.elements, Elements.FIREWORKS) && !saver && cf.amount > 0) {
-            nextBurst -= dt / 1000f * (cf.speed / 50f)
+        if (Elements.has(profile.elements, Elements.FIREWORKS) && cf.amount > 0) {
+            nextBurst -= dt / 1000f * (cf.speed / 50f) * (if (saver) 0.5f else 1f)
             if (nextBurst <= 0f) {
                 val cx = w * (0.15f + 0.7f * Random.nextFloat())
                 val cy = h * (0.12f + 0.35f * Random.nextFloat())
                 val col = tint(Elements.FIREWORKS, fireColors[Random.nextInt(fireColors.size)])
-                val n = 36
+                val n = if (saver) 24 else 48
                 for (i in 0 until n) {
                     val ang = i * 6.283f / n + Random.nextFloat() * 0.1f
-                    val spd = (4f + Random.nextFloat() * 2f) * u
+                    val spd = (6f + Random.nextFloat() * 3f) * u
                     sparks.add(Spark(cx, cy, cos(ang) * spd, sin(ang) * spd, 1f, col))
                 }
                 nextBurst = (3.5f - 3f * cf.amount / 100f).coerceAtLeast(0.6f) + Random.nextFloat() * 1.5f
             }
         }
-        paint.style = Paint.Style.FILL
         val iter = sparks.iterator()
         while (iter.hasNext()) {
             val s = iter.next()
@@ -447,11 +498,16 @@ class Renderer(private val ctx: Context) {
             s.vx *= 0.985f
             s.vy *= 0.985f
             s.life -= 0.012f * st
-            if (s.life <= 0f) iter.remove() else {
-                paint.color = s.color
-                paint.alpha = al(Elements.FIREWORKS, (255 * s.life).toInt())
-                c.drawCircle(s.x, s.y, 3.5f * u * (0.5f + s.life), paint)
-            }
+            if (s.life <= 0f) { iter.remove(); continue }
+            paint.color = s.color
+            paint.alpha = al(Elements.FIREWORKS, (255 * s.life).toInt())
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 4f * u * (0.5f + s.life)
+            paint.strokeCap = Paint.Cap.ROUND
+            c.drawLine(s.x, s.y, s.x - s.vx * 2.5f, s.y - s.vy * 2.5f, paint)
+            paint.style = Paint.Style.FILL
+            paint.strokeCap = Paint.Cap.BUTT
+            c.drawCircle(s.x, s.y, 5f * u * (0.4f + s.life), paint)
         }
     }
 }

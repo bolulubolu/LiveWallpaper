@@ -48,7 +48,11 @@ object Elements {
         return when (index / 10) {
             0 -> bit(HEARTS) or bit(SPARKLES)
             1 -> bit(BUBBLES) or bit(SPARKLES)
-            2 -> bit(FOG) or bit(BUTTERFLIES)
+            2 -> when (v) {
+                8 -> bit(FOG) or bit(FIREFLIES)          // sunset
+                9 -> bit(FIREFLIES) or bit(SPARKLES)     // afterglow
+                else -> bit(FOG) or bit(BUTTERFLIES)
+            }
             3 -> when (v) {
                 0, 1 -> bit(PETALS) or bit(BUTTERFLIES)
                 2, 3, 4 -> bit(BUBBLES) or bit(SPARKLES)

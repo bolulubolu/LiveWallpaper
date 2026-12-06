@@ -1,15 +1,11 @@
 package com.example.livewallpaper
 
 import android.app.WallpaperManager
-import android.content.Intent
-import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.graphics.Canvas
-import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.os.PowerManager
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 
@@ -68,25 +64,10 @@ class AnimatedWallpaperService : WallpaperService() {
             (f and WallpaperManager.FLAG_LOCK) != 0 && (f and WallpaperManager.FLAG_SYSTEM) == 0
         } catch (e: Throwable) { false }
 
-        private fun computeSaver(): Boolean = when (prefs.powerMode) {
-            1 -> true
-            2 -> {
-                val bi = applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-                val level = bi?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
-                val scale = bi?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-                val status = bi?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
-                val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-                val pct = if (level >= 0 && scale > 0) level * 100 / scale else 100
-                val pm = getSystemService(PowerManager::class.java)
-                (!charging && pct <= prefs.batteryLimit) || (pm?.isPowerSaveMode == true)
-            }
-            else -> false
-        }
-
         private fun applyConfig() {
             if (sw <= 0 || sh <= 0) return
             prefs.scheduleTick()
-            saverOn = computeSaver()
+            saverOn = Power.state(applicationContext, prefs).saver
             val key = if (prefs.separate && isLock()) "lock" else "home"
             renderer.configure(prefs.profile(key), sw, sh, saverOn)
         }
@@ -102,10 +83,10 @@ class AnimatedWallpaperService : WallpaperService() {
             } finally {
                 if (canvas != null) try { holder.unlockCanvasAndPost(canvas) } catch (e: Exception) {}
             }
-            // about once a minute: re-check battery / schedule
+            // about every 40 s: re-check battery / schedule
             tick++
             if (tick % 1200 == 0) {
-                if (computeSaver() != saverOn || prefs.scheduleHours > 0) applyConfig()
+                if (Power.state(applicationContext, prefs).saver != saverOn || prefs.scheduleHours > 0) applyConfig()
             }
             handler.removeCallbacks(frame)
             handler.postDelayed(frame, renderer.frameDelay)
