@@ -55,7 +55,7 @@ class MainActivity : ComponentActivity() {
             step = savedInstanceState.getInt("step", 0)
             styleTab = savedInstanceState.getInt("styleTab", styleTab)
             editEl = savedInstanceState.getInt("editEl", 0)
-            editKey = savedInstanceState.getString("editKey", "home")
+            editKey = savedInstanceState.getString("editKey") ?: "home"
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
