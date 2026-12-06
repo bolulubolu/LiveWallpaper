@@ -35,7 +35,17 @@ jobs:
 
       - name: Build debug APK
         working-directory: ${{ steps.proj.outputs.dir }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      # Kotlin compile errors (lines starting with "e:") are shown as red annotations at the top of the run page
+      - name: Show compile errors
+        if: failure()
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          grep -E '^e: ' build.log | sed 's/^e: //' | head -40 | while read -r l; do echo "::error::$l"; done || true
+          grep -E '^e: ' build.log | head -40 || true
 
       - name: Collect APK
         run: cp "${{ steps.proj.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk" LiveWallpaper.apk

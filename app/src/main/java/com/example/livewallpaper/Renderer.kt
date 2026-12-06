@@ -99,7 +99,7 @@ class Renderer(private val ctx: Context) {
             bgKey = key
         }
         val pal = Backgrounds.palette(max(p.bg, 0))
-        orbPaints = (0..2).map { glowPaint(vivid(pal[0], (p.hue + it * 40).toFloat()), 51)   // glow opacity 20% }
+        orbPaints = (0..2).map { glowPaint(vivid(pal[0], (p.hue + it * 40).toFloat()), 51) }   // glow opacity 20% (alpha 51/255)
         fogPaint = glowPaint(tint(Elements.FOG, Color.WHITE), 120)
         fireflyPaint = glowPaint(tint(Elements.FIREFLIES, 0xFFFFF176.toInt()), 255)
         meteorGlow = glowPaint(tint(Elements.METEORS, Color.WHITE), 200)
