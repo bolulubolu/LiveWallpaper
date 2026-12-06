@@ -249,7 +249,7 @@ class MainActivity : ComponentActivity() {
         }
         ui.clip(img, 16)
         frame.addView(img, FrameLayout.LayoutParams(MATCH, MATCH))
-        if (idx % 2 == 0) frame.addView(ui.badge("▶"), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply {
+        if (Backgrounds.moves(idx)) frame.addView(ui.badge("▶"), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START).apply {
             setMargins(ui.dp(10), ui.dp(10), 0, 0)
         })
         if (selected) frame.addView(ui.badge("✓", ui.accent), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.END).apply {

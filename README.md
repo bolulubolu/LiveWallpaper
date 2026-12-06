@@ -31,3 +31,9 @@ Slots without a file keep the generated art. Check each image's licence (CC0 / P
 - Moving backgrounds (even numbers, left column, marked ▶) are much more visible; fireworks and meteors are bigger and brighter.
 - Nature backgrounds #9 and #10 are now Sunset (日落) and Afterglow (晚霞).
 - Optional open-source sprites for petals / leaves / snow / trees: see app/src/main/assets/sprites/README.txt and CREDITS.md
+
+## v2.3
+- Removed the drifting-cloud effect
+- Glow opacity 20%, wave opacity 15%
+- Elements inside Romantic hearts, Dreamy bokeh, Four seasons, Watercolour, Abstract, Flowers and Storybook (clouds) backgrounds
+  now drift slowly and slightly (separate element layer); ▶ marks every background that moves

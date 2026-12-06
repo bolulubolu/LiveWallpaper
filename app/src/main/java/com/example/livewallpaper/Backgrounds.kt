@@ -56,13 +56,39 @@ object Backgrounds {
         return thumbs.get(key) ?: render(ctx, index, w, h, 0).also { thumbs.put(key, it) }
     }
 
+    /** A background = fixed base picture + (for some styles) a separate layer of its elements that drifts slowly. */
+    class Bg(val base: Bitmap, val layer: Bitmap?)
+
+    private val layeredStyles = setOf(0, 1, 3, 4, 5, 8, 9)
+
+    /** true if something on this background moves (shown as ▶ in the picker) */
+    fun moves(index: Int): Boolean {
+        if (index < 0) return false
+        val st = index / PER_STYLE
+        return st in layeredStyles || (index % 2 == 0 && (st == 6 || st == 7))
+    }
+
+    fun renderLayered(ctx: Context, index: Int, w: Int, h: Int, hue: Int): Bg {
+        if (index < 0) return Bg(photo(ctx, w, h), null)
+        val asset = fromAssets(ctx, index, w, h)
+        if (asset != null) return Bg(applyHue(asset, hue), null)
+        val (b, l) = procedural(ctx, index, w, h)
+        return Bg(applyHue(b, hue), l?.let { applyHue(it, hue) })
+    }
+
+    /** Flat (single bitmap) version, used for thumbnails. */
     fun render(ctx: Context, index: Int, w: Int, h: Int, hue: Int): Bitmap {
-        if (index < 0) return photo(ctx, w, h)
-        val base = fromAssets(ctx, index, w, h) ?: procedural(ctx, index, w, h)
-        if (hue % 360 == 0) return base
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val bg = renderLayered(ctx, index, w, h, hue)
+        val l = bg.layer ?: return bg.base
+        Canvas(bg.base).drawBitmap(l, 0f, 0f, null)
+        return bg.base
+    }
+
+    private fun applyHue(src: Bitmap, hue: Int): Bitmap {
+        if (hue % 360 == 0) return src
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         val p = Paint().apply { colorFilter = ColorMatrixColorFilter(hueMatrix(hue.toFloat())) }
-        Canvas(out).drawBitmap(base, 0f, 0f, p)
+        Canvas(out).drawBitmap(src, 0f, 0f, p)
         return out
     }
 
@@ -95,19 +121,21 @@ object Backgrounds {
     private fun photo(ctx: Context, w: Int, h: Int): Bitmap {
         val f = File(ctx.filesDir, "bg.jpg")
         val src = if (f.exists()) BitmapFactory.decodeFile(f.path) else null
-        if (src == null) return procedural(ctx, 0, w, h)
+        if (src == null) return render(ctx, 0, w, h, 0)
         val out = cropTo(src, w, h)
         Canvas(out).drawColor(Color.argb(45, 0, 0, 0))
         return out
     }
 
-    private fun procedural(ctx: Context, index: Int, w: Int, h: Int): Bitmap {
+    private fun procedural(ctx: Context, index: Int, w: Int, h: Int): Pair<Bitmap, Bitmap?> {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val style = index / PER_STYLE
         val v = index % PER_STYLE
         val pal = palette(index)
-        val art = Art(ctx, c, w.toFloat(), h.toFloat(), Random(index * 7919L + 13L), pal, v, specs[style].hues[v])
+        val layerBmp = if (style in layeredStyles) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else null
+        val lc = if (layerBmp != null) Canvas(layerBmp) else c
+        val art = Art(ctx, c, lc, w.toFloat(), h.toFloat(), Random(index * 7919L + 13L), pal, v, specs[style].hues[v])
         art.p.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), pal[0], pal[1], Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), art.p)
         art.p.shader = null
@@ -123,12 +151,17 @@ object Backgrounds {
             8 -> art.flowers()
             else -> art.storybook()
         }
-        return bmp
+        return Pair(bmp, layerBmp)
     }
 
-    private class Art(val ctx: Context, val c: Canvas, val W: Float, val H: Float, val r: Random, val pal: IntArray, val v: Int, val hue: Float) {
+    private class Art(val ctx: Context, val baseCanvas: Canvas, val layerCanvas: Canvas, val W: Float, val H: Float, val r: Random, val pal: IntArray, val v: Int, val hue: Float) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { isFilterBitmap = true }
         val u = W / 1080f
+        var c: Canvas = baseCanvas
+
+        /** Everything drawn between useLayer() and useBase() goes on the slowly-moving element layer. */
+        fun useLayer() { c = layerCanvas }
+        fun useBase() { c = baseCanvas }
 
         fun f() = r.nextFloat()
 
@@ -181,6 +214,7 @@ object Backgrounds {
         fun romance() {
             glow(W * 0.5f, H * 0.32f, W * 0.95f, Color.WHITE, 120)
             val hp = heartPath()
+            useLayer()
             repeat(14) {
                 val s = W * (0.08f + f() * 0.22f)
                 c.save()
@@ -205,10 +239,12 @@ object Backgrounds {
                 c.drawOval(RectF(-0.34f, -0.34f, -0.1f, -0.2f), p)
                 c.restore()
             }
+            useBase()
         }
 
         fun dreamy() {
             glow(W * 0.3f, H * 0.22f, W * 0.8f, Color.WHITE, 100)
+            useLayer()
             repeat(28) {
                 val rad = W * (0.03f + f() * 0.12f)
                 val x = f() * W
@@ -223,6 +259,7 @@ object Backgrounds {
                 c.drawCircle(x, y, rad, p)
             }
             p.style = Paint.Style.FILL
+            useBase()
         }
 
         fun nature() {
@@ -293,6 +330,7 @@ object Backgrounds {
                     treeSprite(trees, i + v, x, ridgeY(x, H * 0.62f, H * 0.06f, 1.3f, ph1) + H * 0.01f, H * (0.16f + 0.06f * f()))
                 }
             }
+            useLayer()
             repeat(if (s == 3) 50 else 40) { idx ->
                 val x = f() * W
                 val y = if (s == 3) f() * H else H * (0.6f + 0.4f * f())
@@ -319,16 +357,20 @@ object Backgrounds {
                     }
                 }
             }
+            useBase()
         }
 
         fun watercolor() {
+            useLayer()
             repeat(9) { glow(f() * W, f() * H, W * (0.3f + 0.4f * f()), hsv(hue + f() * 90f - 45f, 0.55f, 1f), 150 + r.nextInt(60)) }
             p.color = Color.WHITE
             p.alpha = 40
             repeat(40) { c.drawCircle(f() * W, f() * H, W * (0.004f + 0.01f * f()), p) }
+            useBase()
         }
 
         fun abstractArt() {
+            useLayer()
             when (v % 3) {
                 0 -> repeat(7) {
                     val rad = W * (0.2f + 0.4f * f())
@@ -360,6 +402,7 @@ object Backgrounds {
                     p.style = Paint.Style.FILL
                 }
             }
+            useBase()
         }
 
         fun starry() {
@@ -415,6 +458,7 @@ object Backgrounds {
             val list = (0 until 18).map {
                 floatArrayOf(f() * W, H * (0.25f + 0.75f * f()), W * (0.06f + 0.1f * f()), f() * 360f, f() * 50f - 25f)
             }.sortedBy { it[1] }
+            useLayer()
             for (fl in list) {
                 c.save()
                 c.translate(fl[0], fl[1])
@@ -432,6 +476,7 @@ object Backgrounds {
                 c.drawCircle(0f, 0f, fl[2] * 0.22f, p)
                 c.restore()
             }
+            useBase()
         }
 
         fun storybook() {
@@ -440,6 +485,7 @@ object Backgrounds {
             glow(sx, sy, W * 0.6f, hsv(48f, .3f, 1f), 190)
             p.color = hsv(48f, .15f, 1f)
             c.drawCircle(sx, sy, W * 0.06f, p)
+            useLayer()
             repeat(5) {
                 val cx = f() * W
                 val cy = H * (0.08f + 0.3f * f())
@@ -451,6 +497,7 @@ object Backgrounds {
                 c.drawCircle(cx - cs * 1.1f, cy + cs * .2f, cs * .8f, p)
                 c.drawCircle(cx + cs * .3f, cy - cs * .4f, cs * .8f, p)
             }
+            useBase()
             ridge(H * .58f, H * .06f, 1.2f, f() * 6f, hsv(135f, .3f, .92f))
             val mb = H * .72f
             val ma = H * .05f

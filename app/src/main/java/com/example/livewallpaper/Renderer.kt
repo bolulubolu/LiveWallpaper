@@ -21,6 +21,7 @@ class Renderer(private val ctx: Context) {
     private var profile = Profile()
     private var saver = false
     private var bg: Bitmap? = null
+    private var layer: Bitmap? = null     // slowly drifting background elements
     private var bgKey = ""
     private var t = 0f
     private var lastTime = 0L
@@ -44,8 +45,6 @@ class Renderer(private val ctx: Context) {
     private var fogPaint = glowPaint(Color.WHITE, 120)
     private var fireflyPaint = glowPaint(0xFFFFF176.toInt(), 255)
     private var meteorGlow = glowPaint(Color.WHITE, 200)
-    private val cloudPaint = glowPaint(Color.WHITE, 235)
-    private val cloudShadow = glowPaint(0xFF78909C.toInt(), 80)
     private var orbPaints: List<Paint> = emptyList()
 
     private var petalSprites: List<Bitmap> = emptyList()
@@ -94,11 +93,13 @@ class Renderer(private val ctx: Context) {
         val extra = if (p.bg < 0) File(ctx.filesDir, "bg.jpg").lastModified() else 0L
         val key = "${p.bg}:${p.hue}:$w:$h:$extra"
         if (key != bgKey) {
-            bg = Backgrounds.render(ctx, p.bg, w, h, p.hue)
+            val nb = Backgrounds.renderLayered(ctx, p.bg, w, h, p.hue)
+            bg = nb.base
+            layer = nb.layer
             bgKey = key
         }
         val pal = Backgrounds.palette(max(p.bg, 0))
-        orbPaints = (0..2).map { glowPaint(vivid(pal[0], (p.hue + it * 40).toFloat()), 170) }
+        orbPaints = (0..2).map { glowPaint(vivid(pal[0], (p.hue + it * 40).toFloat()), 51)   // glow opacity 20% }
         fogPaint = glowPaint(tint(Elements.FOG, Color.WHITE), 120)
         fireflyPaint = glowPaint(tint(Elements.FIREFLIES, 0xFFFFF176.toInt()), 255)
         meteorGlow = glowPaint(tint(Elements.METEORS, Color.WHITE), 200)
@@ -195,6 +196,11 @@ class Renderer(private val ctx: Context) {
 
         val b = bg
         if (b != null) c.drawBitmap(b, 0f, 0f, null) else c.drawColor(Color.BLACK)
+        val ly = layer
+        if (ly != null) {                       // background elements: slow, slight drift
+            val amp = w * 0.012f
+            c.drawBitmap(ly, sin(t * 0.35f) * amp, cos(t * 0.27f) * amp * 1.2f, null)
+        }
         if (animated) drawDynamic(c)
 
         paint.shader = null
@@ -234,15 +240,6 @@ class Renderer(private val ctx: Context) {
                 c.save(); c.translate(x, y); c.scale(w * 0.6f, w * 0.6f)
                 c.drawCircle(0f, 0f, 1f, orbPaints[i]); c.restore()
             }
-            2, 3, 8, 9 -> for (i in 0..3) {          // clouds drifting sideways
-                val span = w * 1.8f
-                val x = ((t * 120f * u * (0.6f + i * 0.25f) + i * w * 0.45f) % span) - w * 0.4f
-                val y = h * (0.1f + 0.13f * i) + sin(t * 0.8f + i) * h * 0.01f
-                c.save(); c.translate(x, y + w * 0.015f); c.scale(w * 0.4f, w * 0.14f)
-                c.drawCircle(0f, 0f, 1f, cloudShadow); c.restore()
-                c.save(); c.translate(x, y); c.scale(w * 0.4f, w * 0.14f)
-                c.drawCircle(0f, 0f, 1f, cloudPaint); c.restore()
-            }
             6 -> {                                   // twinkling stars
                 paint.color = Color.WHITE
                 var i = 0
@@ -265,7 +262,7 @@ class Renderer(private val ctx: Context) {
                 path.lineTo(w.toFloat(), h.toFloat())
                 path.close()
                 paint.color = Color.WHITE
-                paint.alpha = 60
+                paint.alpha = 38                      // wave opacity 15%
                 c.drawPath(path, paint)
             }
         }
