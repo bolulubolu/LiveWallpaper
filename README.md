@@ -37,3 +37,6 @@ Slots without a file keep the generated art. Check each image's licence (CC0 / P
 - Glow opacity 20%, wave opacity 15%
 - Elements inside Romantic hearts, Dreamy bokeh, Four seasons, Watercolour, Abstract, Flowers and Storybook (clouds) backgrounds
   now drift slowly and slightly (separate element layer); ▶ marks every background that moves
+
+## v2.4
+- App icon added: adaptive icon (purple-pink gradient, white heart + sparkles), themed (monochrome) icon for Android 13+, PNG fallbacks for Android 7.x.
